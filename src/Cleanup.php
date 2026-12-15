@@ -4,6 +4,7 @@ namespace Sayamaapps\Monban;
 
 use Kirby\Cache\FileCache;
 use Kirby\Cms\App;
+use Throwable;
 
 /**
  * Deletes what has expired from the plugin's cache folder. Kirby's file cache
@@ -31,18 +32,20 @@ class Cleanup
 	/** Entry that marks the last run. */
 	private const MARKER = 'cleaned';
 
-	/** Deletes the expired entries, unless a run was made within the interval. */
-	public static function run(App $kirby): void
+	/** Deletes the expired entries of the file cache. */
+	private static function delete(App $kirby, FileCache $cache): void
 	{
-		$cache = $kirby->cache(Options::CACHE);
-		if (!$cache instanceof FileCache || !$cache->enabled() || $cache->get(self::MARKER) !== null) {
+		if ($cache->get(self::MARKER) !== null) {
 			return;
 		}
+		$files = glob($cache->root() . '/*') ?: [];
+		shuffle($files); // a run that ends early does not always see the same files
 		// Under the lock, so no counter is deleted that another request just started again.
-		Lock::run($kirby, static function () use ($cache): bool {
+		Lock::run($kirby, static function () use ($cache, $files): bool {
+			if ($cache->get(self::MARKER) !== null) {
+				return false; // another request was faster
+			}
 			$cache->set(self::MARKER, true, self::INTERVAL);
-			$files = glob($cache->root() . '/*') ?: [];
-			shuffle($files); // a run that ends early does not always see the same files
 			$deadline = microtime(true) + self::BUDGET;
 			foreach ($files as $file) {
 				$name = pathinfo($file, PATHINFO_FILENAME);
@@ -55,5 +58,22 @@ class Cleanup
 			}
 			return true;
 		}, false, 0.0);
+	}
+
+	/**
+	 * Deletes the expired entries, unless a run was made within the interval. A
+	 * cache folder that cannot be written to never stops the form: the request
+	 * that needs the cache reports it.
+	 */
+	public static function run(App $kirby): void
+	{
+		try {
+			$cache = $kirby->cache(Options::CACHE);
+			if ($cache instanceof FileCache && $cache->enabled()) {
+				self::delete($kirby, $cache);
+			}
+		} catch (Throwable) {
+			return;
+		}
 	}
 }

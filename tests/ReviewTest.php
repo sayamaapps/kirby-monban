@@ -11,6 +11,15 @@ use Sayamaapps\Monban\Review;
 #[CoversClass(Review::class)]
 final class ReviewTest extends MonbanTestCase
 {
+	public function testACacheFolderThatCannotBeWrittenDoesNotStopTheForm(): void
+	{
+		file_put_contents($this->site . '/cache/site.example', 'a file where the folder should be');
+
+		$html = Guard::fields($this->app(['sayamaapps.monban.honeypot' => 'no spaces allowed']));
+		holds(str_contains($html, '</altcha-widget>'), 'the form is printed');
+		expect(1, substr_count($this->log(), 'honeypot is not'), 'and the problem is logged');
+	}
+
 	public function testProblemsAreLoggedOnceADay(): void
 	{
 		$wrong = ['sayamaapps.monban.active' => 'false', 'sayamaapps.monban.honeypot' => 'no spaces allowed', 'sayamaapps.monban.secret' => 'too short'];

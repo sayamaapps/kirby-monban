@@ -3,6 +3,7 @@
 namespace Sayamaapps\Monban;
 
 use Kirby\Cms\App;
+use Throwable;
 
 /**
  * Finds settings Monban cannot use as written. The form keeps working with the
@@ -16,6 +17,22 @@ use Kirby\Cms\App;
  */
 class Review
 {
+	/** Tells whether the problem was not reported within a day, and remembers it. */
+	private static function isNew(App $kirby, string $problem): bool
+	{
+		try {
+			$cache = $kirby->cache(Options::CACHE);
+			$name = 'notice-' . hash('sha256', $problem);
+			if ($cache->get($name) !== null) {
+				return false;
+			}
+			$cache->set($name, true, 1440);
+		} catch (Throwable) {
+			return true;
+		}
+		return true;
+	}
+
 	/**
 	 * Settings Monban does not use as written, one sentence each. Never names the value of the secret.
 	 *
@@ -37,14 +54,15 @@ class Review
 		return $problems;
 	}
 
-	/** Writes the problems() to PHP's error log, each at most once a day. */
+	/**
+	 * Writes the problems() to PHP's error log, each at most once a day. Where
+	 * the cache cannot remember that (switched off, folder not writable), with
+	 * every form.
+	 */
 	public static function report(App $kirby): void
 	{
-		$cache = $kirby->cache(Options::CACHE);
 		foreach (self::problems($kirby) as $problem) {
-			$name = 'notice-' . hash('sha256', $problem);
-			if ($cache->get($name) === null) {
-				$cache->set($name, true, 1440);
+			if (self::isNew($kirby, $problem)) {
 				error_log('Monban: ' . $problem);
 			}
 		}

@@ -17,7 +17,7 @@ After updating, empty Kirby's page cache once: pages cached before still carry a
 ### Contract
 
 - `Guard::fields()` prints one more element after the widget, `<div class="monban-message" role="alert" data-monban-message="…">`. It is empty until the proof fails. Field names, results and the route are the same.
-- `Guard::throttle()`: the window starts with the first attempt and no longer starts again with every further one. A limit of 1 works as before. Counters from before the update are not read, so every key starts anew once.
+- `Guard::throttle()`: the window starts with the first attempt and no longer starts again with every further one. A limit of 1 works as before. Counters from before the update are not read, so every key starts anew once. Their names changed: a handler that deleted a counter from the cache itself calls `Guard::release()` instead.
 
 ### Added
 
