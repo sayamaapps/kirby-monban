@@ -33,6 +33,7 @@ before(async () => {
 	base = `http://127.0.0.1:${port}`;
 	server = spawn('php', ['-S', `127.0.0.1:${port}`, join(import.meta.dirname, 'server.php')], {
 		env: { ...process.env, MONBAN_SITE: site, PHP_CLI_SERVER_WORKERS: '4' },
+		detached: true,
 		stdio: 'ignore',
 	});
 	for (let i = 0; i < 100; i++) {
@@ -44,9 +45,11 @@ before(async () => {
 	throw new Error('PHP\'s built-in server did not start');
 });
 
-after(() => {
-	server.kill();
+after(async () => {
+	process.kill(-server.pid); // the whole group, the workers outlive PHP's main process
+	await new Promise((resolve) => setTimeout(resolve, 500));
 	rmSync(site, { recursive: true, force: true });
+	await assert.rejects(fetch(base), 'the server is still running');
 });
 
 for (const name of (process.env.BROWSERS ?? 'chromium,firefox,webkit').split(',')) {
