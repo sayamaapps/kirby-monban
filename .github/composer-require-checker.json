@@ -6,7 +6,10 @@
 		"src/*.php"
 	],
 	"symbol-whitelist": [
+		"FILTER_VALIDATE_IP",
+		"filter_var",
 		"Kirby",
+		"Kirby\\Cache\\FileCache",
 		"Kirby\\Cms\\App",
 		"Kirby\\Filesystem\\Dir",
 		"Kirby\\Filesystem\\F",

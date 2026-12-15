@@ -173,3 +173,43 @@ jobs:
           if grep -q 'blob:' assets/altcha.js; then
             echo "::error::assets/altcha.js creates blob: URLs"; exit 1
           fi
+
+  browser:
+    name: Form in Chromium, Firefox and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, mbstring, curl, dom
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Install browsers
+        working-directory: tests/browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit
+
+      - name: Tests
+        working-directory: tests/browser
+        run: npm test
+        env:
+          SCREENSHOTS: ${{ runner.temp }}/screenshots
+
+      # What a visitor sees when the proof fails, one picture per browser.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failed-proof
+          path: ${{ runner.temp }}/screenshots

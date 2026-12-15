@@ -44,7 +44,7 @@ class Lock
 	 *
 	 * @return resource|null|false
 	 */
-	private static function acquire(string $folder): mixed
+	private static function acquire(string $folder, float $wait): mixed
 	{
 		$file = $folder . '/' . self::FILE;
 		if (Dir::make($folder) === false || is_dir($file) || !is_writable(file_exists($file) ? $file : $folder)) {
@@ -54,7 +54,7 @@ class Lock
 		if ($handle === false) {
 			return null;
 		}
-		$deadline = microtime(true) + self::$wait;
+		$deadline = microtime(true) + $wait;
 		while (!flock($handle, LOCK_EX | LOCK_NB)) {
 			if (microtime(true) > $deadline) {
 				fclose($handle);
@@ -67,8 +67,8 @@ class Lock
 
 	/**
 	 * Runs `$callback` while holding the lock and returns its result. When the
-	 * lock is not free within `$wait` seconds, the callback does not run and
-	 * `$busy` is returned. Without a cache to protect, or when the lock file
+	 * lock is not free within `$wait` seconds (by default Lock::$wait), the
+	 * callback does not run and `$busy` is returned. Without a cache to protect, or when the lock file
 	 * cannot be opened, the callback runs without the lock.
 	 *
 	 * @template T
@@ -76,10 +76,10 @@ class Lock
 	 * @param T $busy the result when the lock stays taken
 	 * @return T
 	 */
-	public static function run(App $kirby, callable $callback, mixed $busy): mixed
+	public static function run(App $kirby, callable $callback, mixed $busy, float|null $wait = null): mixed
 	{
 		$folder = $kirby->root('cache');
-		$handle = $folder !== null && $kirby->cache(Options::CACHE)->enabled() ? self::acquire($folder) : null;
+		$handle = $folder !== null && $kirby->cache(Options::CACHE)->enabled() ? self::acquire($folder, $wait ?? self::$wait) : null;
 		if ($handle === false) {
 			return $busy;
 		}

@@ -1,0 +1,12 @@
+{
+	"name": "monban-browser-tests",
+	"description": "Browser tests of Monban. Not part of the plugin, which has no npm dependencies.",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --test --test-concurrency=1 form.test.js"
+	},
+	"dependencies": {
+		"playwright": "1.65.0"
+	}
+}

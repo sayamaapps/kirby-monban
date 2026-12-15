@@ -10,6 +10,29 @@ All notable changes to this project are documented here. Versions follow
 - **A change to the bundled ALTCHA widget** is listed under "Widget" with its
   version.
 
+## Unreleased
+
+After updating, empty Kirby's page cache once: pages cached before still carry an old time stamp.
+
+### Contract
+
+- `Guard::fields()` prints one more element after the widget, `<div class="monban-message" role="alert" data-monban-message="…">`. It is empty until the proof fails. Field names, results and the route are the same.
+- `Guard::throttle()`: the window starts with the first attempt and no longer starts again with every further one. A limit of 1 works as before. Counters from before the update are not read, so every key starts anew once. Their names changed: a handler that deleted a counter from the cache itself calls `Guard::release()` instead.
+
+### Added
+
+- `Guard::release()` gives one attempt of `throttle()` back, for a mail that could not be sent.
+- `Guard::visitorKey()`: a throttle key per form and visitor, made from the IP address (of an IPv6 address the first 64 bits). The README shows a limit per visitor and per form for contact forms; a limit per mail address alone does not stop a bot that changes the address.
+- Settings Monban cannot use and forms refused because of the decoy field leave a line in PHP's error log.
+- Browser tests in Chromium, Firefox and WebKit.
+
+### Fixed
+
+- A form whose proof failed (challenge not reachable, answer 503, worker blocked) was not sent and said nothing. The visitor now sees a message; the entries stay and the next click tries again. A challenge that does not answer within 20 seconds counts as failed.
+- With Kirby's page cache on, the time stamp was cached too, and after `maximum` seconds every visitor got `Guard::TOO_OLD`. Pages with a form now stay out of the page cache.
+- The file name of a throttle counter was a plain hash of the key, so a mail address could be found by trying candidates. It is now an HMAC with the site's secret.
+- Used challenges and throttle counters stayed in the cache folder after they had expired. They are now deleted, those of earlier versions included.
+
 ## [1.1.0] — 2026-11-27
 
 ### Added
