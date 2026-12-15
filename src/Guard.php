@@ -14,7 +14,8 @@ use WeakMap;
  * time stamp has to be old enough and young enough, and the proof of work has
  * to be solved (Puzzle). `check()` returns one of the result constants; only
  * OK means the form may be processed. `throttle()` counts attempts per key,
- * for example per e-mail address, in the plugin's cache.
+ * for example per form or per visitor, in the plugin's cache; `release()` gives
+ * one back.
  *
  * @package   Kirby Monban
  * @author    Simon Räder
@@ -32,6 +33,12 @@ class Guard
 	public const LABELS = [
 		'en' => 'Please wait a moment, the check is still running.',
 		'de' => 'Bitte warte kurz, die Prüfung läuft noch.',
+	];
+
+	/** The message a visitor reads when the proof could not be solved and the form was not sent. */
+	public const MESSAGES = [
+		'en' => 'Not sent yet: the spam check did not work. Please try again in a moment.',
+		'de' => 'Noch nicht gesendet: Die Spam-Prüfung hat nicht geklappt. Bitte gleich noch einmal versuchen.',
 	];
 	public const MISSING = 'missing';
 	public const OK = 'ok';
@@ -62,6 +69,8 @@ class Guard
 		}
 		$decoy = $input[Options::honeypot($kirby)] ?? '';
 		if (is_string($decoy) && trim($decoy) !== '') {
+			// A trace without content: a password manager that fills the field would go unnoticed otherwise.
+			error_log('Monban: a form was refused because its decoy field "' . Options::honeypot($kirby) . '" was filled.');
 			return self::HONEYPOT;
 		}
 		$time = $input[self::TIME_FIELD] ?? '';
@@ -75,13 +84,21 @@ class Guard
 
 	/**
 	 * The protection of one form: the tags (once per page), the decoy field, the
-	 * time stamp and the widget. Empty while Monban is off.
+	 * time stamp, the widget and the place for its message (filled by monban.js
+	 * when the proof fails). Empty while Monban is off.
+	 *
+	 * Takes the page out of Kirby's page cache: a cached time stamp would be too
+	 * old for every visitor once `maximum` seconds have passed.
 	 */
 	public static function fields(App $kirby): string
 	{
 		if (!Options::active($kirby)) {
 			return '';
 		}
+		$kirby->response()->cache(false);
+		Review::report($kirby);
+		Cleanup::run($kirby);
+
 		$language = Options::language($kirby);
 		$decoyId = 'monban-' . bin2hex(random_bytes(4));
 		$configuration = json_encode([
@@ -106,7 +123,18 @@ class Guard
 			'language' => $language,
 			'configuration' => $configuration,
 		]) . '></altcha-widget>';
+		$html .= '<div class="monban-message" role="alert" data-monban-message="' . Html::encode(self::MESSAGES[$language ?? 'en']) . '"></div>';
 		return $html;
+	}
+
+	/**
+	 * Gives one attempt of `throttle()` back, for example when the mail it was
+	 * counted for could not be sent. The end of the window stays. Returns false
+	 * when the lock stayed taken and the attempt is still counted.
+	 */
+	public static function release(App $kirby, string $key): bool
+	{
+		return Throttle::release($kirby, $key);
 	}
 
 	/**
@@ -173,25 +201,18 @@ class Guard
 	/**
 	 * Counts an attempt for `$key` and tells whether it is still allowed: true
 	 * while fewer than `$max` attempts fell into the window of `$minutes`. The
-	 * window starts again with every attempt. The key is hashed before it is
-	 * stored, so an e-mail address or an IP never lands in the cache as text.
+	 * window starts with the first attempt and ends `$minutes` later, however
+	 * many follow; a refused attempt is not counted. The key is stored as an
+	 * HMAC with the site's secret, so an e-mail address or an IP never lands in
+	 * the cache as text and cannot be guessed from the file name.
 	 * Reading and raising the count run under a lock (Lock), so parallel
 	 * attempts cannot exceed `$max`. An attempt that cannot get the lock in time
 	 * is not allowed.
 	 */
 	public static function throttle(App $kirby, string $key, int $max, int $minutes): bool
 	{
-		$cache = $kirby->cache(Options::CACHE);
-		$name = 'throttle-' . hash('sha256', $key);
-		// Count and compare in one step, or parallel requests all read the old count.
-		return Lock::run($kirby, static function () use ($cache, $name, $max, $minutes): bool {
-			$count = (int)$cache->get($name, 0);
-			if ($count >= $max) {
-				return false;
-			}
-			$cache->set($name, $count + 1, max(1, $minutes));
-			return true;
-		}, false);
+		Cleanup::run($kirby);
+		return Throttle::attempt($kirby, $key, $max, $minutes);
 	}
 
 	/**
@@ -220,5 +241,17 @@ class Guard
 	public static function timeToken(App $kirby, int $now): string
 	{
 		return $now . '.' . self::sign($kirby, (string)$now);
+	}
+
+	/**
+	 * A key for `throttle()` and `release()` that stands for one visitor at the
+	 * form `$form`: made from the IP address of the request, of an IPv6 address
+	 * from its first 64 bits. Behind a reverse proxy the request comes from the
+	 * proxy, so all visitors would share one key: pass the visitor's address as
+	 * `$address` there.
+	 */
+	public static function visitorKey(App $kirby, string $form, string|null $address = null): string
+	{
+		return Throttle::visitorKey($kirby, $form, $address);
 	}
 }

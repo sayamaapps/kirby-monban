@@ -77,6 +77,24 @@ final class GuardTest extends MonbanTestCase
 		holds(str_contains($again, '<altcha-widget'), 'the fields again');
 	}
 
+	public function testFilledDecoyLeavesATrace(): void
+	{
+		$kirby = $this->app(['sayamaapps.monban.honeypot' => 'homepage']);
+		Guard::check($kirby, [], time());
+		expect('', $this->log(), 'other results leave none');
+
+		expect(Guard::HONEYPOT, Guard::check($kirby, ['homepage' => 'https://spam.example'], time()), 'the decoy field');
+		holds(substr_count($this->log(), 'its decoy field "homepage" was filled') === 1, 'one line in the error log');
+		holds(!str_contains($this->log(), 'spam.example'), 'without the content');
+	}
+
+	public function testMessageForAFailedProof(): void
+	{
+		$html = Guard::fields($this->app());
+		holds(str_contains($html, '</altcha-widget><div class="monban-message" role="alert" data-monban-message="Not sent yet: the spam check did not work. Please try again in a moment."></div>'), 'the empty place for the message, with its English text');
+		holds(str_contains(Guard::fields($this->app(['sayamaapps.monban.language' => 'de'])), 'data-monban-message="Noch nicht gesendet: Die Spam-Pr&uuml;fung hat nicht geklappt.'), 'the German text');
+	}
+
 	public function testMinimumZeroSwitchesTheWaitOff(): void
 	{
 		$kirby = $this->app(['sayamaapps.monban.minimum' => 0, 'sayamaapps.monban.maximum' => 60]);
