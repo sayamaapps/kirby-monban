@@ -10,7 +10,7 @@ All notable changes to this project are documented here. Versions follow
 - **A change to the bundled ALTCHA widget** is listed under "Widget" with its
   version.
 
-## Unreleased
+## [1.2.0] — 2026-12-15
 
 After updating, empty Kirby's page cache once: pages cached before still carry an old time stamp.
 
